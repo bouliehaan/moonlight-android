@@ -1685,6 +1685,17 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
         numFramesIn++;
 
+        // moonlight-common-c passes the FEC shard padding (trailing zero bytes) through for
+        // H.264/HEVC. The Amlogic Codec2 HEVC decoder in low latency mode (Android 14 onn 4K,
+        // S905Y4) flags every padded frame as an error when rendering to the video layer, so the
+        // picture freezes on the first IDR frame. A NAL unit never ends in 0x00 (H.264 7.4.1,
+        // H.265 7.4.2.2), so trimming trailing zeros is always safe.
+        if ((videoFormat & (MoonBridge.VIDEO_FORMAT_MASK_H264 | MoonBridge.VIDEO_FORMAT_MASK_H265)) != 0) {
+            while (decodeUnitLength > 0 && decodeUnitData[decodeUnitLength - 1] == 0) {
+                decodeUnitLength--;
+            }
+        }
+
         if (decodeUnitLength > nextInputBuffer.limit() - nextInputBuffer.position()) {
             IllegalArgumentException exception = new IllegalArgumentException(
                     "Decode unit length "+decodeUnitLength+" too large for input buffer "+nextInputBuffer.limit());
